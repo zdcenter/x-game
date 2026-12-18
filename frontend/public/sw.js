@@ -1,5 +1,5 @@
 // X-Game Production PWA Service Worker
-const CACHE_NAME = 'xgame-offline-v2026.11.22.2004';
+const CACHE_NAME = 'xgame-offline-v2026.12.18.1905';
 
 // Core static assets to pre-cache on install (never pre-cache '/' as it can trigger 301/302 redirects)
 const PRECACHE_ASSETS = [
@@ -110,10 +110,11 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. Bypass dynamic user authentication, admin actions & version.json live checks
+  // 2. Bypass all API requests & version.json live checks
+  // Never cache /api/ in Service Worker so authenticated user data (/profile/me, /notifications, /friends)
+  // cannot leak across sessions or serve stale state.
   if (
-    url.pathname.startsWith('/api/v1/auth') ||
-    url.pathname.startsWith('/api/v1/admin') ||
+    url.pathname.startsWith('/api/') ||
     url.pathname === '/version.json'
   ) {
     return;
@@ -207,7 +208,27 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Static assets (JS, CSS, fonts, audio, icons) -> Stale-While-Revalidate
+  // 4. Static assets -> Cache-First for content-hashed bundles, Stale-While-Revalidate for unhashed assets
+  const isHashedBundle =
+    url.origin === self.location.origin &&
+    /^\/(chunk|main|styles|polyfills)-[A-Za-z0-9_-]+\.(js|css)$/i.test(url.pathname);
+
+  if (isHashedBundle) {
+    event.respondWith(
+      caches.match(req).then((cached) => {
+        if (cached) return cached;
+        return fetch(req).then((networkRes) => {
+          if (networkRes && networkRes.status === 200) {
+            const copy = networkRes.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return networkRes;
+        });
+      })
+    );
+    return;
+  }
+
   const isStatic =
     url.origin === self.location.origin &&
     (/\.(js|css|woff2?|ttf|png|svg|ico|webp|mp3|wav|ogg|json)$/i.test(url.pathname) ||
@@ -232,7 +253,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 5. Other GET API or media requests -> Network-first with cache fallback
+  // 5. Fallback for other same-origin non-API GET requests -> Network-first with cache fallback
   event.respondWith(
     fetch(req)
       .then((res) => {

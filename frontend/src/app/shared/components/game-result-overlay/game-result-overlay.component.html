@@ -720,18 +720,6 @@
         </div>
       }
 
-      <!-- Result Overlay Ad Slot -->
-      @if (adService.getBannerSlotId('result_bottom')) {
-        <div class="w-full mt-4 relative z-10 flex justify-center shrink-0 min-h-[60px] sm:min-h-[90px]">
-          <app-adsense
-            [adSlot]="adService.getBannerSlotId('result_bottom')!"
-            adFormat="horizontal"
-            [fullWidthResponsive]="true"
-            class="w-full max-w-[336px] flex justify-center items-center">
-          </app-adsense>
-        </div>
-      }
-
     </div>
 
   </div>

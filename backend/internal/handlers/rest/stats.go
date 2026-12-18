@@ -7,6 +7,7 @@ import (
 	"github.com/x-game/backend/internal/domain"
 	"github.com/x-game/backend/internal/service"
 	"github.com/x-game/backend/pkg/db"
+	"github.com/x-game/backend/pkg/middleware"
 	"github.com/x-game/backend/pkg/ws"
 	"gorm.io/gorm"
 )
@@ -28,12 +29,10 @@ type SubmitStatRequest struct {
 // GetStats returns the personal best stats for the current user and a specific game
 func GetStats(c fiber.Ctx) error {
 	gameID := c.Params("game_id")
-	userIDVal := c.Locals("user_id")
-	if userIDVal == nil {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-
-	userID := uint(userIDVal.(float64)) // JWT claims are parsed as float64
 
 	var stats []domain.UserGameStat
 	var result *gorm.DB
@@ -54,15 +53,20 @@ func GetStats(c fiber.Ctx) error {
 // SubmitStat updates or creates a personal best stat record
 func SubmitStat(c fiber.Ctx) error {
 	gameID := c.Params("game_id")
-	userIDVal := c.Locals("user_id")
-	if userIDVal == nil {
+	if gameID == "" || len(gameID) > 50 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid game ID"})
+	}
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	userID := uint(userIDVal.(float64))
 
 	var req SubmitStatRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+	if req.Score < 0 || req.Time < 0 || req.Score > 1_000_000_000 || req.Time > 7*86400 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid score or time bounds"})
 	}
 
 	// Find existing stat
@@ -103,7 +107,9 @@ func SubmitStat(c fiber.Ctx) error {
 			isNewRecord = true
 		}
 
-		db.DB.Create(&stat)
+		if err := db.DB.Create(&stat).Error; err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to save stat"})
+		}
 	} else {
 		// Update existing stat
 		stat.PlayCount++
@@ -125,7 +131,9 @@ func SubmitStat(c fiber.Ctx) error {
 			}
 		}
 
-		db.DB.Save(&stat)
+		if err := db.DB.Save(&stat).Error; err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to update stat"})
+		}
 	}
 
 	isPK := service.IsPKMode(req.Mode)
@@ -138,27 +146,37 @@ func SubmitStat(c fiber.Ctx) error {
 				stat.Rating = 0
 			}
 		}
-		db.DB.Save(&stat)
+		if err := db.DB.Save(&stat).Error; err != nil {
+			return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to update rating"})
+		}
 	}
 
 	// Award XP & Brain Coins
 	xpAmount := service.CalcEventXP(isPK, req.Won)
 	xpResult := service.AddXP(userID, xpAmount)
 
+	var submitter domain.User
+	db.DB.Select("id, username, avatar, level, role").Where("id = ?", userID).First(&submitter)
+
+	verifiedBounty := 0
+	if isPK && req.BountyCoins > 0 {
+		verifiedBounty = ws.ValidateAndConsumeRoomBounty(req.RoomID, submitter.Username, req.BountyCoins)
+	}
+
 	coinsEarned := 0
 	bountyPrize := 0
-	if isPK && req.BountyCoins > 0 {
+	if isPK && verifiedBounty > 0 {
 		if req.Won {
 			// Total pool = 2 * BountyCoins, 10% burned by system, winner takes 90% (1.8 * BountyCoins)
 			// Net profit = 1.8 * BountyCoins - 1.0 * BountyCoins (stake) = 0.8 * BountyCoins
 			// Plus base PK win reward from dynamic config
-			bountyPrize = int(float64(req.BountyCoins*2) * 0.9)
-			netProfit := bountyPrize - req.BountyCoins
+			bountyPrize = int(float64(verifiedBounty*2) * 0.9)
+			netProfit := bountyPrize - verifiedBounty
 			basePKCoins := service.CalcRewardCoins(true, req.Difficulty, true)
 			coinsEarned = basePKCoins + netProfit
 		} else {
 			// Loser forfeits their staked bounty coins
-			coinsEarned = -req.BountyCoins
+			coinsEarned = -verifiedBounty
 		}
 	} else {
 		coinsEarned = service.CalcRewardCoins(isPK, req.Difficulty, req.Won)
@@ -175,7 +193,7 @@ func SubmitStat(c fiber.Ctx) error {
 			userID, req.OpponentUsername,
 			req.Score, req.OpponentScore,
 			req.Time, req.OpponentTime,
-			req.Won, req.BountyCoins,
+			req.Won, verifiedBounty,
 		)
 	}
 

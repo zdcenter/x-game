@@ -107,7 +107,9 @@ export class SeoService {
       let ogImageFile = 'og-cover.png';
       if (gameId) {
         const config = this.gameRegistry.getConfig(gameId);
-        ogImageFile = config?.coverImage || `og-${gameId}.png`;
+        if (config?.coverImage && config.coverImage !== 'og-minesweeper.png') {
+          ogImageFile = config.coverImage;
+        }
       }
       const fullImageUrl = `${origin}/${ogImageFile}`;
 

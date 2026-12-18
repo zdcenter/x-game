@@ -67,7 +67,7 @@ export interface FeaturedGameTab {
       @if (loading()) {
         <div class="py-12 flex flex-col items-center justify-center gap-2 flex-grow">
           <div class="w-6 h-6 border-2 border-amber-500 border-t-transparent rounded-full animate-spin"></div>
-          <span class="text-xs text-[var(--color-text-muted)]">加载纪录中...</span>
+          <span class="text-xs text-[var(--color-text-muted)]">{{ i18n.currentLang() === 'zh' ? '加载纪录中...' : 'Loading records...' }}</span>
         </div>
       } @else {
         <div class="flex flex-col gap-2.5 flex-grow">
@@ -109,7 +109,7 @@ export interface FeaturedGameTab {
                         <span class="text-xs sm:text-base font-black font-mono text-emerald-500 whitespace-nowrap">
                           {{ formatTime(rec.best_time) }}
                         </span>
-                        <span class="text-[10px] text-[var(--color-text-muted)] hidden md:inline ml-0.5">全网极速</span>
+                        <span class="text-[10px] text-[var(--color-text-muted)] hidden md:inline ml-0.5">{{ i18n.currentLang() === 'zh' ? '全网极速' : 'Fastest' }}</span>
                       </div>
                     } @else {
                       <div class="flex items-baseline gap-0.5 sm:gap-1">
@@ -117,7 +117,7 @@ export interface FeaturedGameTab {
                         <span class="text-xs sm:text-base font-black font-mono text-amber-500 whitespace-nowrap">
                           {{ rec.best_score }}
                         </span>
-                        <span class="text-[10px] text-[var(--color-text-muted)] hidden md:inline ml-0.5">最高分</span>
+                        <span class="text-[10px] text-[var(--color-text-muted)] hidden md:inline ml-0.5">{{ i18n.currentLang() === 'zh' ? '最高分' : 'High Score' }}</span>
                       </div>
                     }
                     <span class="text-[10px] text-[var(--color-text-muted)] font-mono hidden sm:inline">
@@ -131,8 +131,8 @@ export interface FeaturedGameTab {
                   <div class="flex items-center gap-1 sm:gap-1.5 text-xs text-[var(--color-text-muted)] min-w-0">
                     <span class="text-xs sm:text-sm opacity-50 shrink-0">🚩</span>
                     <span class="font-medium text-[11px] sm:text-xs truncate whitespace-nowrap">
-                      <span class="sm:hidden">虚位以待</span>
-                      <span class="hidden sm:inline">虚位以待 · 突破极限定格史册</span>
+                      <span class="sm:hidden">{{ i18n.currentLang() === 'zh' ? '虚位以待' : 'Unclaimed' }}</span>
+                      <span class="hidden sm:inline">{{ i18n.currentLang() === 'zh' ? '虚位以待 · 突破极限定格史册' : 'Unclaimed · Set the first record' }}</span>
                     </span>
                   </div>
                   <span class="text-xs font-mono text-[var(--color-text-muted)] opacity-50 shrink-0 whitespace-nowrap">⚡ --:--</span>
@@ -145,13 +145,17 @@ export interface FeaturedGameTab {
                   <button (click)="challengeRecord(rec.difficulty)"
                           class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-amber-500/10 hover:bg-amber-500 text-amber-500 hover:text-white border border-amber-500/25 text-xs font-black flex items-center gap-1 transition-all active:scale-95 cursor-pointer shadow-xs">
                     <span>⚔️</span>
-                    <span class="hidden sm:inline">破纪录</span><span>挑战</span>
+                    @if (i18n.currentLang() === 'zh') {
+                      <span class="hidden sm:inline">破纪录</span><span>挑战</span>
+                    } @else {
+                      <span>Beat Record</span>
+                    }
                   </button>
                 } @else {
                   <button (click)="challengeRecord(rec.difficulty)"
                           class="px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-gradient-to-r from-[var(--color-accent-from)] to-[var(--color-accent-to)] hover:brightness-110 text-white border border-transparent text-xs font-black flex items-center gap-1 transition-all active:scale-95 cursor-pointer shadow-xs">
                     <span>🚀</span>
-                    <span>抢首登</span>
+                    <span>{{ i18n.currentLang() === 'zh' ? '抢首登' : 'Claim First' }}</span>
                   </button>
                 }
               </div>
@@ -164,15 +168,19 @@ export interface FeaturedGameTab {
       <!-- Hall of Fame Honour & Rules Footer Bar (Fills remaining height naturally & adds clear value) -->
       <div class="mt-auto pt-2.5 border-t border-[var(--color-border-card)] flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-[11px] text-[var(--color-text-secondary)]">
         <div class="flex items-center gap-1.5 min-w-0">
-          <span class="text-amber-500 font-bold shrink-0">💡 破榜规则:</span>
+          <span class="text-amber-500 font-bold shrink-0">💡 {{ i18n.currentLang() === 'zh' ? '破榜规则:' : 'Record Bonus:' }}</span>
           <span class="truncate text-[var(--color-text-muted)]">
-            超越全网纪录即可登顶殿堂，刷新纪录立赠 <b class="text-amber-500">+50</b> 脑力金币与全网快报！
+            @if (i18n.currentLang() === 'zh') {
+              超越全网纪录即可登顶殿堂，刷新纪录立赠 <b class="text-amber-500">+50</b> 脑力金币与全网快报！
+            } @else {
+              Break any all-time record to enter the Hall of Fame and earn <b class="text-amber-500">+50</b> Brain Coins!
+            }
           </span>
         </div>
         <a [routerLink]="['/', i18n.currentLang(), 'leaderboard']" 
            [queryParams]="{ game: selectedGameId() }"
            class="text-[var(--color-accent-from)] hover:underline font-bold whitespace-nowrap shrink-0 flex items-center gap-0.5">
-          <span>查看该游戏排行榜</span>
+          <span>{{ i18n.currentLang() === 'zh' ? '查看该游戏排行榜' : 'View Game Leaderboard' }}</span>
           <span>→</span>
         </a>
       </div>

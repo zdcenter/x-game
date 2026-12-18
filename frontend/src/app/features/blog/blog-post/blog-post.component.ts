@@ -4,6 +4,8 @@ import { ActivatedRoute, RouterModule, Router } from '@angular/router';
 import { DomSanitizer, SafeHtml, Title, Meta } from '@angular/platform-browser';
 import { BlogService, BlogPostMeta, BlogLanguageMeta } from '../../../core/services/blog.service';
 import { I18nService, LANG_LOCALES, SUPPORTED_LANGS } from '../../../core/i18n/i18n.service';
+import { AdService } from '../../../core/services/ad.service';
+import { AdsenseComponent } from '../../../shared/components/adsense/adsense.component';
 import { optimizeMetaTitle, optimizeMetaDescription } from '../../../core/utils/seo.util';
 import { marked } from 'marked';
 
@@ -15,7 +17,7 @@ import { BlogGameDef, BlogCategoryWithPosts, BLOG_TO_GAME_MAP, BLOG_ICON_MAP, BL
 @Component({
   selector: 'app-blog-post',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [CommonModule, RouterModule, AdsenseComponent],
   template: `
     <div class="min-h-[calc(100vh-64px)] w-full bg-[var(--color-bg-main)] text-[var(--color-text-main)] py-4 sm:py-8">
       
@@ -255,6 +257,18 @@ import { BlogGameDef, BlogCategoryWithPosts, BLOG_TO_GAME_MAP, BLOG_ICON_MAP, BL
                 </div>
               }
 
+              <!-- In-Content Ad Banner (below article content, only when valid numeric slot is configured) -->
+              @if (adService.getBannerSlotId('lobby_banner')) {
+                <div class="mt-8 flex justify-center">
+                  <app-adsense
+                    [adSlot]="adService.getBannerSlotId('lobby_banner')!"
+                    adFormat="horizontal"
+                    [fullWidthResponsive]="true"
+                    class="w-full max-w-[728px]">
+                  </app-adsense>
+                </div>
+              }
+
               <!-- Team Bio (E-E-A-T Signal) -->
               <div class="mt-8 p-5 sm:p-6 rounded-2xl border border-[var(--color-border-card)] bg-[var(--color-bg-main)]">
                 <div class="flex items-start gap-4">
@@ -299,7 +313,7 @@ import { BlogGameDef, BlogCategoryWithPosts, BLOG_TO_GAME_MAP, BLOG_ICON_MAP, BL
                           </h4>
                         </div>
                         <div class="mt-3 flex items-center text-xs font-bold text-[var(--color-accent-from)] group-hover:translate-x-1 transition-transform">
-                          <span>阅读攻略</span>
+                          <span>{{ i18n.currentLang() === 'zh' ? '阅读攻略' : 'Read Guide' }}</span>
                           <svg class="w-3.5 h-3.5 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
                         </div>
                       </a>
@@ -390,6 +404,7 @@ export class BlogPostComponent implements OnInit {
   private sanitizer = inject(DomSanitizer);
   private doc = inject(DOCUMENT);
   i18n = inject(I18nService);
+  adService = inject(AdService);
 
   readonly categories = BLOG_CATEGORIES;
   expandedCategories = signal<Record<string, boolean>>({

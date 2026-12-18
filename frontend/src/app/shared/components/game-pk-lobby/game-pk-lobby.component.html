@@ -564,7 +564,7 @@
               </div>
             }
             <span class="text-[11px] font-mono text-[var(--color-text-muted)] hidden sm:inline">
-              筛选出 {{ otherRooms().length }} 间对局
+              {{ i18n.currentLang() === 'zh' ? '筛选出 ' + otherRooms().length + ' 间对局' : otherRooms().length + ' rooms' }}
             </span>
           </div>
         </div>
@@ -591,18 +591,20 @@
 
               <h3 class="text-base sm:text-lg font-black text-[var(--color-text-main)] mb-1">
                 @if (roomStatusFilter() === 'playing') {
-                  {{ roomGameFilter() ? ('暂无【' + gameLabel(roomGameFilter()) + '】正在交锋的对决') : '当前暂无正在激烈交锋的对决' }}
+                  {{ roomGameFilter() ? (i18n.currentLang() === 'zh' ? '暂无【' + gameLabel(roomGameFilter()) + '】正在交锋的对决' : 'No active matches for ' + gameLabel(roomGameFilter())) : (i18n.currentLang() === 'zh' ? '当前暂无正在激烈交锋的对决' : 'No matches currently in progress') }}
                 } @else if (roomStatusFilter() === 'waiting') {
-                  {{ roomGameFilter() ? ('暂无【' + gameLabel(roomGameFilter()) + '】等待加入的房间') : (t('game.no_rooms') || '当前暂无等待加入的对局') }}
+                  {{ roomGameFilter() ? (i18n.currentLang() === 'zh' ? '暂无【' + gameLabel(roomGameFilter()) + '】等待加入的房间' : 'No open rooms for ' + gameLabel(roomGameFilter())) : (t('game.no_rooms') || (i18n.currentLang() === 'zh' ? '当前暂无等待加入的对局' : 'No open rooms waiting for players')) }}
                 } @else {
-                  {{ roomGameFilter() ? ('暂无【' + gameLabel(roomGameFilter()) + '】相关的房间') : '当前暂无活跃的对战房间' }}
+                  {{ roomGameFilter() ? (i18n.currentLang() === 'zh' ? '暂无【' + gameLabel(roomGameFilter()) + '】相关的房间' : 'No rooms found for ' + gameLabel(roomGameFilter())) : (i18n.currentLang() === 'zh' ? '当前暂无活跃的对战房间' : 'No active battle rooms right now') }}
                 }
               </h3>
               <p class="text-xs sm:text-sm text-[var(--color-text-muted)] max-w-md leading-relaxed mb-5">
                 @if (roomStatusFilter() === 'playing') {
-                  当前暂无正在交锋的比赛，您可以切换至【等待应战】寻找对手，或自主发起新房间：
+                  {{ i18n.currentLang() === 'zh' ? '当前暂无正在交锋的比赛，您可以切换至【等待应战】寻找对手，或自主发起新房间：' : 'No live matches right now. Switch to Open Challenges to find an opponent, or create a new room:' }}
                 } @else {
-                  {{ roomGameFilter() ? '点击发起该游戏专属房间，或选择其他热门项目：' : '选择热门游戏一键开房，或点击右上角发起随机匹配：' }}
+                  {{ roomGameFilter()
+                    ? (i18n.currentLang() === 'zh' ? '点击发起该游戏专属房间，或选择其他热门项目：' : 'Create a room for this game or pick another popular title below:')
+                    : (i18n.currentLang() === 'zh' ? '选择热门游戏一键开房，或点击右上角发起随机匹配：' : 'Pick a featured game below for 1-click room creation, or use Quick Match:') }}
                 }
               </p>
 
@@ -611,12 +613,12 @@
                   <button (click)="roomStatusFilter.set('waiting')"
                           class="px-4 py-2 rounded-xl font-bold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-500 text-white shadow-md active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer">
                     <span>⚔️</span>
-                    <span>查看等待应战房间 ({{ waitingRoomsCount() }})</span>
+                    <span>{{ i18n.currentLang() === 'zh' ? '查看等待应战房间' : 'View Open Rooms' }} ({{ waitingRoomsCount() }})</span>
                   </button>
                   <button (click)="openCreateModal()"
                           class="px-4 py-2 rounded-xl font-bold text-xs sm:text-sm bg-gradient-to-r from-rose-500 to-violet-600 text-white shadow-md active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer">
                     <span>➕</span>
-                    <span>创建新擂台</span>
+                    <span>{{ i18n.currentLang() === 'zh' ? '创建新擂台' : 'Create Room' }}</span>
                   </button>
                 </div>
               }
@@ -627,11 +629,11 @@
                   <button (click)="openCreateModal(roomGameFilter())"
                           class="px-4 py-2 rounded-xl font-black text-xs sm:text-sm bg-gradient-to-r from-rose-500 via-pink-500 to-violet-600 hover:brightness-110 text-white shadow-md shadow-rose-500/20 active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer">
                     <span>➕</span>
-                    <span>发起【{{ gameLabel(roomGameFilter()) }}】对决</span>
+                    <span>{{ i18n.currentLang() === 'zh' ? '发起【' + gameLabel(roomGameFilter()) + '】对决' : 'Start ' + gameLabel(roomGameFilter()) + ' Match' }}</span>
                   </button>
                   <button (click)="roomGameFilter.set('')"
                           class="px-3.5 py-2 rounded-xl text-xs font-bold border border-[var(--color-border-card)] bg-[var(--color-bg-main)] hover:bg-[var(--color-bg-card)] text-[var(--color-text-muted)] hover:text-[var(--color-text-main)] transition-all cursor-pointer">
-                    🔄 查看全部游戏
+                    🔄 {{ i18n.currentLang() === 'zh' ? '查看全部游戏' : 'Show All Games' }}
                   </button>
                 </div>
               }
@@ -640,7 +642,7 @@
               <div class="w-full flex flex-col items-center gap-2.5">
                 <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
                   <span class="text-amber-400">⚡</span>
-                  <span>选择热门游戏一键开房</span>
+                  <span>{{ i18n.currentLang() === 'zh' ? '选择热门游戏一键开房' : '1-Click Quick Room Launch' }}</span>
                 </div>
                 <div class="flex flex-wrap items-center justify-center gap-2">
                   @for (hotId of ['minesweeper', 'nonogram', 'sudoku', 'tetris', 'sokoban', 'math24']; track hotId) {
@@ -654,7 +656,7 @@
                     <button (click)="openCreateModal()"
                             class="px-3 py-1.5 rounded-xl text-xs font-bold border border-dashed border-[var(--color-border-card)] bg-[var(--color-bg-main)]/50 hover:border-violet-500/60 hover:text-[var(--color-accent-from)] text-[var(--color-text-muted)] active:scale-95 transition-all flex items-center gap-1 cursor-pointer">
                       <span>➕</span>
-                      <span>更多游戏...</span>
+                      <span>{{ i18n.currentLang() === 'zh' ? '更多游戏...' : 'More Games...' }}</span>
                     </button>
                   }
                 </div>

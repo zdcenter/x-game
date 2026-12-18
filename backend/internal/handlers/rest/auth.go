@@ -2,17 +2,19 @@ package rest
 
 import (
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/x-game/backend/internal/domain"
 	"github.com/x-game/backend/internal/service"
 	"github.com/x-game/backend/pkg/db"
+	"github.com/x-game/backend/pkg/middleware"
 	"golang.org/x/crypto/bcrypt"
 )
-
-var jwtSecret = []byte("my_super_secret_key") // Use env var in production
 
 type RegisterRequest struct {
 	Username string `json:"username"`
@@ -24,10 +26,56 @@ type LoginRequest struct {
 	Password string `json:"password"`
 }
 
+func isValidUsername(username string) bool {
+	length := utf8.RuneCountInString(username)
+	if length < 2 || length > 24 {
+		return false
+	}
+	lower := strings.ToLower(username)
+	if lower == "anonymous" || strings.HasPrefix(lower, "guest_") {
+		return false
+	}
+	for _, r := range username {
+		if unicode.IsSpace(r) || unicode.IsControl(r) {
+			return false
+		}
+	}
+	return true
+}
+
+func signUserToken(user domain.User) (string, error) {
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"user_id": user.ID,
+		"role":    user.Role,
+		"exp":     time.Now().Add(time.Hour * 72).Unix(),
+	})
+	return token.SignedString(middleware.GetJWTSecret())
+}
+
 func Register(c fiber.Ctx) error {
+	var regSetting domain.SystemSetting
+	if err := db.DB.Where("key = ?", "registration_enabled").First(&regSetting).Error; err == nil {
+		if regSetting.Value == "false" {
+			return c.Status(fiber.StatusForbidden).JSON(fiber.Map{"error": "Registration is currently disabled"})
+		}
+	}
+
 	var req RegisterRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
+	}
+
+	req.Username = strings.TrimSpace(req.Username)
+	if !isValidUsername(req.Username) {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Username must be 2-24 characters without spaces or reserved prefixes"})
+	}
+	if len(req.Password) < 6 || len(req.Password) > 72 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Password must be 6-72 characters"})
+	}
+
+	var existing domain.User
+	if err := db.DB.Select("id").Where("username = ?", req.Username).First(&existing).Error; err == nil {
+		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "Username already exists"})
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -35,33 +83,21 @@ func Register(c fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to hash password"})
 	}
 
-	role := domain.RoleUser
-	if req.Username == "admin" {
-		role = domain.RoleAdmin
-	}
-
 	cfg := service.GetEconomyConfig()
 	user := domain.User{
 		Username:   req.Username,
 		Password:   string(hashedPassword),
-		Role:       role,
+		Role:       domain.RoleUser,
 		Status:     domain.StatusActive,
 		BrainCoins: cfg.RegisterBonus,
 	}
 
 	result := db.DB.Create(&user)
 	if result.Error != nil {
-		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to create user, might already exist"})
+		return c.Status(fiber.StatusConflict).JSON(fiber.Map{"error": "Failed to create user, might already exist"})
 	}
 
-	// Create JWT token for instant post-registration authentication
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"user_id": user.ID,
-		"role":    user.Role,
-		"exp":     time.Now().Add(time.Hour * 72).Unix(),
-	})
-
-	t, err := token.SignedString(jwtSecret)
+	t, err := signUserToken(user)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to generate token"})
 	}
@@ -79,6 +115,11 @@ func Login(c fiber.Ctx) error {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
+	req.Username = strings.TrimSpace(req.Username)
+	if req.Username == "" || req.Password == "" {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Username and password are required"})
+	}
+
 	var user domain.User
 	result := db.DB.Where("username = ?", req.Username).First(&user)
 	if result.Error != nil {
@@ -94,14 +135,7 @@ func Login(c fiber.Ctx) error {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Invalid credentials"})
 	}
 
-	// Create JWT token
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"user_id": user.ID,
-		"role":    user.Role,
-		"exp":     time.Now().Add(time.Hour * 72).Unix(),
-	})
-
-	t, err := token.SignedString(jwtSecret)
+	t, err := signUserToken(user)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to generate token"})
 	}
@@ -142,14 +176,7 @@ func GuestLogin(c fiber.Ctx) error {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to create guest user"})
 	}
 
-	// Create JWT token
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"user_id": user.ID,
-		"role":    user.Role,
-		"exp":     time.Now().Add(time.Hour * 72).Unix(),
-	})
-
-	t, err := token.SignedString(jwtSecret)
+	t, err := signUserToken(user)
 	if err != nil {
 		return c.Status(fiber.StatusInternalServerError).JSON(fiber.Map{"error": "Failed to generate token"})
 	}
@@ -163,19 +190,18 @@ type ChangePasswordRequest struct {
 }
 
 func ChangePassword(c fiber.Ctx) error {
-	userIDVal := c.Locals("user_id")
-	if userIDVal == nil {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	userID := uint(userIDVal.(float64))
 
 	var req ChangePasswordRequest
 	if err := c.Bind().Body(&req); err != nil {
 		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "Invalid request body"})
 	}
 
-	if len(req.NewPassword) < 6 {
-		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "New password must be at least 6 characters"})
+	if len(req.NewPassword) < 6 || len(req.NewPassword) > 72 {
+		return c.Status(fiber.StatusBadRequest).JSON(fiber.Map{"error": "New password must be 6-72 characters"})
 	}
 
 	if req.OldPassword == req.NewPassword {

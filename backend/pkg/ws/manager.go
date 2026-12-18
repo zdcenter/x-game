@@ -59,9 +59,22 @@ type Room struct {
 	Contestants   map[string]bool      // playerID -> true for all registered contestants (persists across disconnects)
 	Winner        string               // Sole winner (walkover or decided by room)
 	Winners       []string             // Array of winners for current round
-	ForfeitedPlayer string             // Player ID who explicitly surrendered/forfeited in this round
-	ForfeitedContestants map[string]bool // Player IDs who forfeited in CURRENT round
-	mu            sync.Mutex
+	ForfeitedPlayer      string             // Player ID who explicitly surrendered/forfeited in this round
+	ForfeitedContestants map[string]bool    // Player IDs who forfeited in CURRENT round
+	BountyClaimed        map[string]bool    // "<roomRoundID>:<username>" -> true to prevent duplicate bounty claims
+	mu                   sync.Mutex
+}
+
+const MaxBountyCoins = 1000
+
+func clampBountyCoins(v int) int {
+	if v < 0 {
+		return 0
+	}
+	if v > MaxBountyCoins {
+		return MaxBountyCoins
+	}
+	return v
 }
 
 // GetMaxPlayersForGame returns the maximum player capacity for a game type
@@ -306,6 +319,7 @@ func CreateRoom(roomID, gameId, mode, difficulty, hostId, password string, targe
 	if target <= 0 {
 		target = 1
 	}
+	bountyCoins = clampBountyCoins(bountyCoins)
 
 	eng, actualMode, err := engine.ResolveEngine(gameId, mode)
 	if err != nil {
@@ -330,6 +344,7 @@ func CreateRoom(roomID, gameId, mode, difficulty, hostId, password string, targe
 		Engine:        eng,
 		KickedPlayers: make(map[string]time.Time),
 		Contestants:   make(map[string]bool),
+		BountyClaimed: make(map[string]bool),
 	}
 	if hostId != "" {
 		r.Contestants[hostId] = true
@@ -1464,7 +1479,7 @@ func (r *Room) HandleMessage(clientID string, payload []byte) {
 				r.Mode = domain.GameMode(mode)
 				r.Difficulty = domain.GameDifficulty(diff)
 				if bountyVal, ok := baseMsg["bountyCoins"].(float64); ok && bountyVal >= 0 {
-					r.BountyCoins = int(bountyVal)
+					r.BountyCoins = clampBountyCoins(int(bountyVal))
 				}
 				r.GameChangedAt = time.Now().Unix()
 
@@ -1739,10 +1754,111 @@ func DismissRoom(roomID string, clientID string) {
 
 	msg := []byte(fmt.Sprintf(`{"type": "%s"}`, domain.EventRoomDismissed))
 	r.mu.Lock()
+	archiveBountyRoomLocked(r)
 	for _, c := range r.Clients {
 		c.WriteMessage(websocket.TextMessage, msg)
 		c.Close()
 	}
 	r.Clients = make(map[string]*Client)
 	r.mu.Unlock()
+}
+
+type archivedBountyRoom struct {
+	bountyCoins int
+	contestants map[string]bool
+	claimed     map[string]bool
+	expiresAt   time.Time
+}
+
+var (
+	archivedBounties   = make(map[string]*archivedBountyRoom)
+	archivedBountiesMu sync.Mutex
+)
+
+func archiveBountyRoomLocked(r *Room) {
+	if r == nil || r.BountyCoins <= 0 {
+		return
+	}
+	contestants := make(map[string]bool, len(r.Contestants)+len(r.Clients))
+	for k, v := range r.Contestants {
+		if v {
+			contestants[k] = true
+		}
+	}
+	for k := range r.Clients {
+		contestants[k] = true
+	}
+	claimed := make(map[string]bool, len(r.BountyClaimed))
+	for k, v := range r.BountyClaimed {
+		claimed[k] = v
+	}
+
+	now := time.Now()
+	archivedBountiesMu.Lock()
+	for id, entry := range archivedBounties {
+		if now.After(entry.expiresAt) {
+			delete(archivedBounties, id)
+		}
+	}
+	archivedBounties[r.ID] = &archivedBountyRoom{
+		bountyCoins: r.BountyCoins,
+		contestants: contestants,
+		claimed:     claimed,
+		expiresAt:   now.Add(3 * time.Minute),
+	}
+	archivedBountiesMu.Unlock()
+}
+
+// ValidateAndConsumeRoomBounty verifies a bounty settlement request against an active or recently
+// dismissed WS room, preventing forged bounty_coins or duplicate round claims.
+func ValidateAndConsumeRoomBounty(roomRoundID, username string, claimedBounty int) int {
+	if claimedBounty <= 0 || roomRoundID == "" || username == "" {
+		return 0
+	}
+	baseRoomID := roomRoundID
+	if idx := strings.Index(roomRoundID, "#"); idx != -1 {
+		baseRoomID = roomRoundID[:idx]
+	}
+
+	mu.Lock()
+	room := Rooms[baseRoomID]
+	mu.Unlock()
+
+	if room != nil {
+		room.mu.Lock()
+		defer room.mu.Unlock()
+
+		if room.BountyCoins <= 0 || room.BountyCoins != claimedBounty {
+			return 0
+		}
+		if !room.Contestants[username] && room.Clients[username] == nil {
+			return 0
+		}
+		if room.BountyClaimed == nil {
+			room.BountyClaimed = make(map[string]bool)
+		}
+		claimKey := roomRoundID + ":" + username
+		if room.BountyClaimed[claimKey] {
+			return 0
+		}
+		room.BountyClaimed[claimKey] = true
+		return room.BountyCoins
+	}
+
+	archivedBountiesMu.Lock()
+	defer archivedBountiesMu.Unlock()
+	arch := archivedBounties[baseRoomID]
+	if arch == nil || time.Now().After(arch.expiresAt) {
+		delete(archivedBounties, baseRoomID)
+		return 0
+	}
+	if arch.bountyCoins <= 0 || arch.bountyCoins != claimedBounty || !arch.contestants[username] {
+		return 0
+	}
+	claimKey := roomRoundID + ":" + username
+	if arch.claimed[claimKey] {
+		return 0
+	}
+	arch.claimed[claimKey] = true
+	return arch.bountyCoins
 }

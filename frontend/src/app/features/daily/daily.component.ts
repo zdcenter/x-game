@@ -105,7 +105,7 @@ import { CoinIconComponent } from '../../shared/components/coin-icon/coin-icon.c
                   {{ i18n.t('quests.streak')() || '连续打卡' }}
                 </span>
                 <div class="text-2xl font-black text-[var(--color-text-main)] font-mono">
-                  {{ d.streak }} <span class="text-xs font-sans font-bold text-[var(--color-text-muted)]">天</span>
+                  {{ d.streak }} <span class="text-xs font-sans font-bold text-[var(--color-text-muted)]">{{ i18n.currentLang() === 'zh' ? '天' : 'Days' }}</span>
                 </div>
                 <p class="text-[11px] text-[var(--color-text-muted)] truncate">
                   {{ i18n.t('quests.streak_hint')() }}
@@ -124,11 +124,13 @@ import { CoinIconComponent } from '../../shared/components/coin-icon/coin-icon.c
                     {{ i18n.t('streak.freeze_title')() }}
                   </span>
                   <span class="px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-400 text-[10px] font-mono font-bold">
-                    {{ d.streak_freezes }}/2 张
+                    {{ d.streak_freezes }}/2
                   </span>
                 </div>
                 <div class="text-xs font-bold text-[var(--color-text-main)] mt-0.5">
-                  {{ d.streak_freezes > 0 ? '已开启防护' : '已耗尽，连胜3天可获赠' }}
+                  {{ d.streak_freezes > 0
+                    ? (i18n.currentLang() === 'zh' ? '已开启防护' : 'Protection Active')
+                    : (i18n.currentLang() === 'zh' ? '已耗尽，连胜3天可获赠' : 'Depleted — 3-day streak grants 1') }}
                 </div>
                 <p class="text-[11px] text-[var(--color-text-muted)] truncate">
                   {{ i18n.t('streak.freeze_desc')() }}
@@ -197,7 +199,11 @@ import { CoinIconComponent } from '../../shared/components/coin-icon/coin-icon.c
                 <span>🏆</span> {{ i18n.t('milestones.track_title')() }}
               </h2>
               <span class="text-xs text-[var(--color-text-muted)] font-mono font-bold">
-                当前: <b class="text-amber-500">{{ d.streak }}</b> 天连胜
+                @if (i18n.currentLang() === 'zh') {
+                  当前: <b class="text-amber-500">{{ d.streak }}</b> 天连胜
+                } @else {
+                  Current: <b class="text-amber-500">{{ d.streak }}</b> Day Streak
+                }
               </span>
             </div>
 
@@ -211,9 +217,9 @@ import { CoinIconComponent } from '../../shared/components/coin-icon/coin-icon.c
                   <div class="flex items-center justify-between">
                     <span class="text-xl">{{ m.reward_icon }}</span>
                     @if (m.reached) {
-                      <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-green-500/20 text-green-400 font-bold border border-green-500/30">已达成</span>
+                      <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-green-500/20 text-green-400 font-bold border border-green-500/30">{{ i18n.currentLang() === 'zh' ? '已达成' : 'Reached' }}</span>
                     } @else {
-                      <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--color-bg-card)] text-[var(--color-text-muted)] border border-[var(--color-border-card)] font-bold">未解锁</span>
+                      <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--color-bg-card)] text-[var(--color-text-muted)] border border-[var(--color-border-card)] font-bold">{{ i18n.currentLang() === 'zh' ? '未解锁' : 'Locked' }}</span>
                     }
                   </div>
                   <div>

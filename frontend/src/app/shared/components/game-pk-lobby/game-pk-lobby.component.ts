@@ -53,7 +53,7 @@ export class GamePkLobbyComponent implements OnInit, OnDestroy {
   GameStatus = GameStatus;
   GameMode = GameMode;
 
-  private i18n    = inject(I18nService);
+  i18n            = inject(I18nService);
   wsService       = inject(WebSocketService);
   private auth    = inject(AuthStore);
   private router  = inject(Router);

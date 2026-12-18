@@ -3,14 +3,12 @@ package rest
 import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/x-game/backend/internal/service"
+	"github.com/x-game/backend/pkg/middleware"
 )
 
 // GetShopItems returns available frames and titles
 func GetShopItems(c fiber.Ctx) error {
-	var userID uint
-	if userIDVal := c.Locals("user_id"); userIDVal != nil {
-		userID = uint(userIDVal.(float64))
-	}
+	userID, _ := middleware.GetUserID(c)
 
 	catalog, err := service.GetShopCatalog(userID)
 	if err != nil {
@@ -26,11 +24,10 @@ type ShopActionReq struct {
 
 // BuyShopItem handles purchasing a cosmetic item
 func BuyShopItem(c fiber.Ctx) error {
-	userIDVal := c.Locals("user_id")
-	if userIDVal == nil {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	userID := uint(userIDVal.(float64))
 
 	var req ShopActionReq
 	if err := c.Bind().Body(&req); err != nil || req.ItemID == "" || req.ItemType == "" {
@@ -50,11 +47,10 @@ func BuyShopItem(c fiber.Ctx) error {
 
 // EquipShopItem handles equipping an unlocked item
 func EquipShopItem(c fiber.Ctx) error {
-	userIDVal := c.Locals("user_id")
-	if userIDVal == nil {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	userID := uint(userIDVal.(float64))
 
 	var req ShopActionReq
 	if err := c.Bind().Body(&req); err != nil || req.ItemID == "" || req.ItemType == "" {
@@ -78,11 +74,10 @@ type ConsumeCoinsReq struct {
 
 // ConsumeCoins handles consuming brain coins for in-game perks
 func ConsumeCoins(c fiber.Ctx) error {
-	userIDVal := c.Locals("user_id")
-	if userIDVal == nil {
+	userID, ok := middleware.GetUserID(c)
+	if !ok {
 		return c.Status(fiber.StatusUnauthorized).JSON(fiber.Map{"error": "Unauthorized"})
 	}
-	userID := uint(userIDVal.(float64))
 
 	var req ConsumeCoinsReq
 	if err := c.Bind().Body(&req); err != nil || req.Action == "" {

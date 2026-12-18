@@ -100,8 +100,12 @@
         }
       });
 
-      // 2. 0ms 主题与背景色彩预同步，彻底杜绝启动与切换时的白色闪屏
+      // 2. 0ms 主题与背景色彩预同步，且仅在独立 PWA 模式下激活全屏启动屏（避免遮挡网页爬虫与首屏正文）
       try {
+        var isStandalone = (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true;
+        if (isStandalone) {
+          document.documentElement.classList.add('pwa-standalone');
+        }
         var savedTheme = localStorage.getItem('theme');
         var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
         var isDark = savedTheme === 'dark' || (!savedTheme && prefersDark);
@@ -184,11 +188,11 @@
   </script>
 
   <style>
-    /* PWA 0ms Native Brand Splash Screen (脱离 Angular 挂载节点，彻底终结 1~2 秒白屏) */
+    /* PWA 0ms Native Brand Splash Screen (仅 standalone 独立桌面/主屏应用模式显示，绝不遮挡常规网页与搜索引擎爬虫) */
     .pwa-native-splash {
       position: fixed;
       inset: 0;
-      display: flex;
+      display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
@@ -199,6 +203,9 @@
       user-select: none;
       transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1), transform 0.35s ease-out;
       will-change: opacity, transform;
+    }
+    html.pwa-standalone .pwa-native-splash {
+      display: flex;
     }
     .theme-dark .pwa-native-splash {
       background-color: #0b1120;

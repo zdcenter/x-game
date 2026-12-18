@@ -9,8 +9,6 @@ import { CrossGameJoinService } from '../../../core/services/cross-game-join.ser
 import { GameRegistryService } from '../../../core/services/game-registry.service';
 import { ToastService } from '../../../core/services/toast.service';
 import { EditRoomService } from '../../../core/services/edit-room.service';
-import { AdService } from '../../../core/services/ad.service';
-import { AdsenseComponent } from '../adsense/adsense.component';
 import { AudioService } from '../../../core/services/audio.service';
 import { FriendService } from '../../../core/services/friend.service';
 
@@ -32,7 +30,7 @@ export interface GameDifficulty {
 @Component({
   selector: 'app-game-lobby-panel',
   standalone: true,
-  imports: [CommonModule, AdsenseComponent],
+  imports: [CommonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './game-lobby-panel.component.html',
 })
@@ -45,7 +43,6 @@ export class GameLobbyPanelComponent implements OnInit {
   wsService = inject(WebSocketService);
   authStore = inject(AuthStore);
   router = inject(Router);
-  adService = inject(AdService);
   audioService = inject(AudioService);
 
   private route = inject(ActivatedRoute);

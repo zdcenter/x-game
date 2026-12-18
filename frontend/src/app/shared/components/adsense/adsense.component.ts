@@ -144,10 +144,11 @@ export class AdsenseComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Render either when a real slot is configured or during review/standby mode with publisher ID.
+   * Render ONLY when a real numeric Google AdSense slot ID is configured.
+   * Never render empty "AD / SPONSORED" placeholder boxes without a real ad unit.
    */
   get shouldRender(): boolean {
-    return !!(this.isValidSlot || (this.adSlot && this.adSlot.trim().length > 0));
+    return this.isValidSlot;
   }
 
   get formatContainerClass(): string {

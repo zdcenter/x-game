@@ -57,10 +57,8 @@ const allPaths = [...staticPaths, ...blogPostPaths];
 
 // ──────────────────────────────────────────────────────────────────────
 // Sitemap: exclude low-value dynamic pages that hurt AdSense review.
-// These pages have little indexable text (pure dynamic data).
-// After AdSense approval, remove this filter to include all routes.
-// ──────────────────────────────────────────────────────────────────────
-const sitemapExclude = new Set([]);
+// These pages have little indexable text (pure dynamic WebSocket/API data in SSR).
+const sitemapExclude = new Set(['pk-arena', 'daily']);
 const sitemapPaths = allPaths.filter(([p]) => !sitemapExclude.has(p));
 
 // Routes that Angular SSG should prerender at build time.
@@ -104,9 +102,10 @@ if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
 fs.writeFileSync(path.join(outDir, 'sitemap.xml'), xml, 'utf-8');
 console.log(`sitemap.xml generated — ${sitemapPaths.length * activeLangs.length} URLs (${activeLangs.join(',')} only)`);
 
-// Routes for Angular SSG prerender — strictly aligned with activeLangs
-const routesContent = prerenderPaths
-  .flatMap(([p]) => activeLangs.map(lang => p ? `/${lang}/${p}` : `/${lang}`))
-  .join('\n') + '\n';
+// Routes for Angular SSG prerender — strictly aligned with activeLangs + root '/'
+const routesContent = [
+  '/',
+  ...prerenderPaths.flatMap(([p]) => activeLangs.map(lang => p ? `/${lang}/${p}` : `/${lang}`))
+].join('\n') + '\n';
 fs.writeFileSync(path.join(__dirname, '../routes.txt'), routesContent, 'utf-8');
-console.log(`routes.txt generated — ${prerenderPaths.length * activeLangs.length} prerender routes`);
+console.log(`routes.txt generated — ${prerenderPaths.length * activeLangs.length + 1} prerender routes`);

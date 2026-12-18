@@ -164,7 +164,20 @@ const langChildren: Routes = [
 ];
 
 export const routes: Routes = [
-  { path: '', canActivate: [browserRedirectGuard], children: [], pathMatch: 'full' },
+  {
+    path: '',
+    canActivate: [browserRedirectGuard],
+    resolve: { lang: langResolver },
+    loadComponent: () => import('./core/layouts/main-layout.component').then(m => m.MainLayoutComponent),
+    children: [
+      {
+        path: '',
+        pathMatch: 'full',
+        loadComponent: () => import('./features/lobby/lobby.component').then(m => m.LobbyComponent),
+        data: { seo: { titleKey: 'seo.lobby.title', descKey: 'seo.lobby.desc', keywordsKey: 'seo.lobby.keywords' } }
+      }
+    ]
+  },
   // Direct support for root-level /admin/** routes without requiring lang prefix
   adminRoute,
   ...SUPPORTED_LANGS.map(lang => ({

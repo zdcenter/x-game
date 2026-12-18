@@ -6,6 +6,8 @@ import (
 
 	"github.com/x-game/backend/internal/domain"
 	"github.com/x-game/backend/pkg/db"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type ShopItem struct {
@@ -102,66 +104,71 @@ func GetShopCatalog(userID uint) (*ShopResponse, error) {
 	return resp, nil
 }
 
-// BuyShopItem purchases an item using user's brain coins
+// BuyShopItem purchases an item using user's brain coins atomically
 func BuyShopItem(userID uint, itemID, itemType string) (*domain.User, error) {
 	var user domain.User
-	if err := db.DB.First(&user, userID).Error; err != nil {
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
+			return err
+		}
+
+		if itemType == "frame" {
+			unlocked := parseStringList(user.UnlockedFrames)
+			if containsString(unlocked, itemID) {
+				return errors.New("item already unlocked")
+			}
+			var targetItem *ShopItem
+			for _, f := range CatalogFrames {
+				if f.ID == itemID {
+					targetItem = &f
+					break
+				}
+			}
+			if targetItem == nil {
+				return errors.New("item not found")
+			}
+			if user.BrainCoins < targetItem.Price {
+				return errors.New("insufficient brain coins")
+			}
+			user.BrainCoins -= targetItem.Price
+			user.UnlockedFrames = AddUnlockedItem(user.UnlockedFrames, itemID)
+			user.EquippedFrame = itemID // auto-equip
+		} else if itemType == "title" {
+			unlocked := parseStringList(user.UnlockedTitles)
+			if containsString(unlocked, itemID) {
+				return errors.New("item already unlocked")
+			}
+			var targetItem *ShopItem
+			for _, t := range CatalogTitles {
+				if t.ID == itemID {
+					targetItem = &t
+					break
+				}
+			}
+			if targetItem == nil {
+				return errors.New("item not found")
+			}
+			if user.BrainCoins < targetItem.Price {
+				return errors.New("insufficient brain coins")
+			}
+			user.BrainCoins -= targetItem.Price
+			user.UnlockedTitles = AddUnlockedItem(user.UnlockedTitles, itemID)
+			user.EquippedTitle = itemID // auto-equip
+		} else {
+			return errors.New("invalid item type")
+		}
+
+		return tx.Model(&user).Updates(map[string]any{
+			"brain_coins":     user.BrainCoins,
+			"unlocked_frames": user.UnlockedFrames,
+			"unlocked_titles": user.UnlockedTitles,
+			"equipped_frame":  user.EquippedFrame,
+			"equipped_title":  user.EquippedTitle,
+		}).Error
+	})
+	if err != nil {
 		return nil, err
 	}
-
-	if itemType == "frame" {
-		unlocked := parseStringList(user.UnlockedFrames)
-		if containsString(unlocked, itemID) {
-			return nil, errors.New("item already unlocked")
-		}
-		var targetItem *ShopItem
-		for _, f := range CatalogFrames {
-			if f.ID == itemID {
-				targetItem = &f
-				break
-			}
-		}
-		if targetItem == nil {
-			return nil, errors.New("item not found")
-		}
-		if user.BrainCoins < targetItem.Price {
-			return nil, errors.New("insufficient brain coins")
-		}
-		user.BrainCoins -= targetItem.Price
-		user.UnlockedFrames = AddUnlockedItem(user.UnlockedFrames, itemID)
-		user.EquippedFrame = itemID // auto-equip
-	} else if itemType == "title" {
-		unlocked := parseStringList(user.UnlockedTitles)
-		if containsString(unlocked, itemID) {
-			return nil, errors.New("item already unlocked")
-		}
-		var targetItem *ShopItem
-		for _, t := range CatalogTitles {
-			if t.ID == itemID {
-				targetItem = &t
-				break
-			}
-		}
-		if targetItem == nil {
-			return nil, errors.New("item not found")
-		}
-		if user.BrainCoins < targetItem.Price {
-			return nil, errors.New("insufficient brain coins")
-		}
-		user.BrainCoins -= targetItem.Price
-		user.UnlockedTitles = AddUnlockedItem(user.UnlockedTitles, itemID)
-		user.EquippedTitle = itemID // auto-equip
-	} else {
-		return nil, errors.New("invalid item type")
-	}
-
-	db.DB.Model(&user).Updates(map[string]any{
-		"brain_coins":     user.BrainCoins,
-		"unlocked_frames": user.UnlockedFrames,
-		"unlocked_titles": user.UnlockedTitles,
-		"equipped_frame":  user.EquippedFrame,
-		"equipped_title":  user.EquippedTitle,
-	})
 
 	return &user, nil
 }
@@ -200,7 +207,7 @@ const (
 	CostStreakFreeze = 100
 )
 
-// ConsumeCoins consumes user brain coins for in-game perks like hint or revive
+// ConsumeCoins consumes user brain coins for in-game perks like hint or revive atomically
 func ConsumeCoins(userID uint, action string) (*domain.User, int, error) {
 	cost := GetActionCoinCost(action)
 	if cost <= 0 {
@@ -208,41 +215,57 @@ func ConsumeCoins(userID uint, action string) (*domain.User, int, error) {
 	}
 
 	var user domain.User
-	if err := db.DB.First(&user, userID).Error; err != nil {
-		return nil, 0, err
-	}
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&user, userID).Error; err != nil {
+			return err
+		}
 
-	if user.BrainCoins < cost {
-		return nil, cost, errors.New("insufficient brain coins")
-	}
+		if user.BrainCoins < cost {
+			return errors.New("insufficient brain coins")
+		}
 
-	user.BrainCoins -= cost
-	if action == "streak_freeze" {
-		user.StreakFreezes += 1
-		db.DB.Model(&user).Updates(map[string]any{
-			"brain_coins":    user.BrainCoins,
-			"streak_freezes": user.StreakFreezes,
-		})
-	} else {
-		db.DB.Model(&user).Update("brain_coins", user.BrainCoins)
+		user.BrainCoins -= cost
+		if action == "streak_freeze" {
+			user.StreakFreezes += 1
+			return tx.Model(&user).Updates(map[string]any{
+				"brain_coins":    user.BrainCoins,
+				"streak_freezes": user.StreakFreezes,
+			}).Error
+		}
+		return tx.Model(&user).Update("brain_coins", user.BrainCoins).Error
+	})
+	if err != nil {
+		return nil, cost, err
 	}
 
 	return &user, cost, nil
 }
 
-// AddCoins awards brain coins to user
+// AddCoins atomically adjusts user's brain coins (clamped at >= 0)
 func AddCoins(userID uint, amount int) (int, error) {
-	if amount <= 0 {
+	var finalCoins int
+	err := db.DB.Transaction(func(tx *gorm.DB) error {
 		var user domain.User
-		db.DB.Select("brain_coins").First(&user, userID)
-		return user.BrainCoins, nil
-	}
-	var user domain.User
-	if err := db.DB.First(&user, userID).Error; err != nil {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("id, brain_coins").First(&user, userID).Error; err != nil {
+			return err
+		}
+		if amount == 0 {
+			finalCoins = user.BrainCoins
+			return nil
+		}
+		next := user.BrainCoins + amount
+		if next < 0 {
+			next = 0
+		}
+		if err := tx.Model(&user).Update("brain_coins", next).Error; err != nil {
+			return err
+		}
+		finalCoins = next
+		return nil
+	})
+	if err != nil {
 		return 0, err
 	}
-	user.BrainCoins += amount
-	db.DB.Model(&user).Update("brain_coins", user.BrainCoins)
-	return user.BrainCoins, nil
+	return finalCoins, nil
 }
 

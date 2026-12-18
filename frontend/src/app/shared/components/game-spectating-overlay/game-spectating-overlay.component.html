@@ -69,12 +69,5 @@
         </div>
       </div>
     }
-    
-    <!-- AD BANNER -->
-    @if (adService.getBannerSlotId('result_bottom')) {
-      <div class="w-full mt-2 rounded-2xl overflow-hidden flex flex-col items-center justify-center p-1 relative z-10 min-h-[60px]">
-        <app-adsense [adSlot]="adService.getBannerSlotId('result_bottom')!" adFormat="auto" [fullWidthResponsive]="true" [showLabel]="true" class="w-full flex items-center justify-center"></app-adsense>
-      </div>
-    }
   </div>
 </div>

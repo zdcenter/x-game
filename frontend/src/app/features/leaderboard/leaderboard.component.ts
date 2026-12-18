@@ -95,7 +95,7 @@ export const LEADERBOARD_CATEGORIES: LeaderboardGameCategory[] = [
                 {{ i18n.t('leaderboard.select_game_filter')() || '选择游戏天梯' }}
               </span>
               <span class="text-[10px] px-2 py-0.5 rounded-full bg-[var(--color-bg-main)] text-[var(--color-accent-from)] font-mono font-bold border border-[var(--color-border-card)]">
-                {{ games.length }} 款竞技榜
+                {{ i18n.currentLang() === 'zh' ? games.length + ' 款竞技榜' : games.length + ' Games' }}
               </span>
             </div>
 
@@ -337,7 +337,7 @@ export const LEADERBOARD_CATEGORIES: LeaderboardGameCategory[] = [
                               <span class="text-xs sm:text-base font-black font-mono text-emerald-500 whitespace-nowrap">
                                 {{ formatTime(rec.best_time) }}
                               </span>
-                              <span class="text-[10px] text-[var(--color-text-muted)] hidden md:inline ml-0.5">全网极速</span>
+                              <span class="text-[10px] text-[var(--color-text-muted)] hidden md:inline ml-0.5">{{ i18n.currentLang() === 'zh' ? '全网极速' : 'Fastest' }}</span>
                             </div>
                           } @else {
                             <div class="flex items-baseline gap-0.5 sm:gap-1">
@@ -345,7 +345,7 @@ export const LEADERBOARD_CATEGORIES: LeaderboardGameCategory[] = [
                               <span class="text-xs sm:text-base font-black font-mono text-amber-500 whitespace-nowrap">
                                 {{ rec.best_score }}
                               </span>
-                              <span class="text-[10px] text-[var(--color-text-muted)] hidden md:inline ml-0.5">最高分</span>
+                              <span class="text-[10px] text-[var(--color-text-muted)] hidden md:inline ml-0.5">{{ i18n.currentLang() === 'zh' ? '最高分' : 'High Score' }}</span>
                             </div>
                           }
                           <span class="text-[10px] text-[var(--color-text-muted)] font-mono hidden sm:inline">
@@ -359,8 +359,8 @@ export const LEADERBOARD_CATEGORIES: LeaderboardGameCategory[] = [
                         <div class="flex items-center gap-1 sm:gap-1.5 text-xs text-[var(--color-text-muted)] min-w-0">
                           <span class="text-xs sm:text-sm opacity-50 shrink-0">🚩</span>
                           <span class="font-medium text-[11px] sm:text-xs truncate whitespace-nowrap">
-                            <span class="sm:hidden">虚位以待</span>
-                            <span class="hidden sm:inline">虚位以待 · 首通载入殿堂</span>
+                            <span class="sm:hidden">{{ i18n.currentLang() === 'zh' ? '虚位以待' : 'Unclaimed' }}</span>
+                            <span class="hidden sm:inline">{{ i18n.currentLang() === 'zh' ? '虚位以待 · 首通载入殿堂' : 'Unclaimed · Set the first record' }}</span>
                           </span>
                         </div>
                         <span class="text-xs font-mono text-[var(--color-text-muted)] opacity-50 shrink-0 whitespace-nowrap">⚡ --:--</span>
@@ -373,13 +373,17 @@ export const LEADERBOARD_CATEGORIES: LeaderboardGameCategory[] = [
                         <button (click)="challengeRecord(rec.difficulty)"
                                 class="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500 text-amber-500 hover:text-white border border-amber-500/20 text-xs font-bold flex items-center gap-0.5 sm:gap-1 transition-all active:scale-95 cursor-pointer shadow-xs">
                           <span>⚔️</span>
-                          <span class="hidden sm:inline">破纪录</span><span>挑战</span>
+                          @if (i18n.currentLang() === 'zh') {
+                            <span class="hidden sm:inline">破纪录</span><span>挑战</span>
+                          } @else {
+                            <span>Beat Record</span>
+                          }
                         </button>
                       } @else {
                         <button (click)="challengeRecord(rec.difficulty)"
                                 class="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg bg-[var(--color-accent-from)]/10 hover:bg-[var(--color-accent-from)] text-[var(--color-accent-from)] hover:text-white border border-[var(--color-accent-from)]/30 text-xs font-bold flex items-center gap-0.5 sm:gap-1 transition-all active:scale-95 cursor-pointer shadow-xs">
                           <span>🚀</span>
-                          <span>抢首登</span>
+                          <span>{{ i18n.currentLang() === 'zh' ? '抢首登' : 'Claim First' }}</span>
                         </button>
                       }
                     </div>
@@ -493,17 +497,19 @@ export const LEADERBOARD_CATEGORIES: LeaderboardGameCategory[] = [
               </div>
               <div class="max-w-md">
                 <h3 class="text-sm sm:text-base font-black text-[var(--color-text-main)] mb-1">
-                  {{ selectedGameTitle() }} · {{ selectedDifficulty() === 'all' ? '天梯虚位以待' : (getDifficultyName(selectedGameId(), selectedDifficulty()) + ' 暂无登顶记录') }}
+                  {{ selectedGameTitle() }} · {{ selectedDifficulty() === 'all' ? (i18n.currentLang() === 'zh' ? '天梯虚位以待' : 'Leaderboard Open') : (getDifficultyName(selectedGameId(), selectedDifficulty()) + (i18n.currentLang() === 'zh' ? ' 暂无登顶记录' : ' — No records yet')) }}
                 </h3>
                 <p class="text-xs text-[var(--color-text-secondary)] leading-relaxed">
-                  目前全网尚未有玩家在此难度打入天梯。现在开启挑战，你将成为全网首位载入殿堂史册的纪录开创者！
+                  {{ i18n.currentLang() === 'zh'
+                    ? '目前全网尚未有玩家在此难度打入天梯。现在开启挑战，你将成为全网首位载入殿堂史册的纪录开创者！'
+                    : 'No players have claimed a spot on this difficulty leaderboard yet. Start a match now to set the very first record!' }}
                 </p>
               </div>
               @if (selectedGameId() !== 'global') {
                 <button (click)="challengeRecord(selectedDifficulty() === 'all' ? '' : selectedDifficulty())"
                         class="mt-1 px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs sm:text-sm font-black shadow-sm hover:shadow-md active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer">
                   <span>🚀</span>
-                  <span>即刻发起首登挑战</span>
+                  <span>{{ i18n.currentLang() === 'zh' ? '即刻发起首登挑战' : 'Claim First Record' }}</span>
                   <span>→</span>
                 </button>
               }

@@ -24,18 +24,25 @@ import { PwaUpdateService } from './core/services/pwa-update.service';
 
 class GlobalErrorHandler implements ErrorHandler {
   handleError(error: any): void {
-    const message = error.message ? error.message.toLowerCase() : '';
+    const message = error?.message ? String(error.message).toLowerCase() : '';
     if (
       message.includes('loading chunk') ||
+      message.includes('failed to fetch dynamically imported module') ||
       message.includes('expected a javascript module script') ||
-      error.name === 'ChunkLoadError'
+      error?.name === 'ChunkLoadError'
     ) {
-      console.warn('Chunk load error detected, forcing reload for PWA update...', error);
-      if (!getSearch().includes('version_update=1')) {
-        const newUrl = buildUrl(getHref(), { version_update: '1' });
-        if (typeof window !== 'undefined') {
-          console.error('Preventing auto-reload loop. The error was:', error);
-          // window.location.href = newUrl;
+      console.warn('Chunk load error detected, recovering with guarded reload...', error);
+      if (typeof window !== 'undefined') {
+        try {
+          const key = 'xgame_chunk_reload_ts';
+          const lastReload = Number(sessionStorage.getItem(key) || '0');
+          if (Date.now() - lastReload > 15000) {
+            sessionStorage.setItem(key, String(Date.now()));
+            window.location.replace(buildUrl(getHref(), { version_update: String(Date.now()) }));
+            return;
+          }
+        } catch {
+          // Ignore storage restrictions and avoid reload loops
         }
       }
       return;
@@ -83,8 +90,9 @@ export const appConfig: ApplicationConfig = {
         const transloco = inject(TranslocoService);
         return async () => {
           if (typeof window === 'undefined') {
-            // SSR/Prerender 环境：直接在 Node.js 内存加载 en 与 zh，耗时 < 2ms，确保 133 个静态路由 100% 渲染纯净正文与真实 SEO 标题
+            // SSR/Prerender 环境：直接在 Node.js 内存加载 en 与 zh，耗时 < 2ms，确保静态路由 100% 渲染纯净正文与真实 SEO 标题
             await Promise.all(SUPPORTED_LANGS.map(l => transloco.load(l.code).toPromise()));
+            transloco.setActiveLang('en');
           } else {
             // 浏览器环境：只按需加载当前 URL 所需的单一语言包，保持移动端 100 分极致性能
             let initialLang = 'zh';

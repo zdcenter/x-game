@@ -13,7 +13,6 @@ import { TextShareService } from "../../../core/services/text-share.service";
 import { StreakService } from '../../../core/services/streak.service';
 import { getOrigin, isBrowser } from '../../../core/utils/browser.util';
 import { DailyQuestService } from '../../../core/services/daily-quest.service';
-import { AdsenseComponent } from '../adsense/adsense.component';
 import { GhostChallengeService } from '../../../core/services/ghost-challenge.service';
 import { CoinService } from '../../../core/services/coin.service';
 import { SettingsService } from '../../../core/services/settings.service';
@@ -31,7 +30,7 @@ import confetti from 'canvas-confetti';
 @Component({
   selector: 'app-game-result-overlay',
   standalone: true,
-  imports: [CommonModule, AdsenseComponent, CoinIconComponent, PosterModalComponent, TimelapseModalComponent],
+  imports: [CommonModule, CoinIconComponent, PosterModalComponent, TimelapseModalComponent],
   templateUrl: './game-result-overlay.component.html',
   styles: [`
     :host {

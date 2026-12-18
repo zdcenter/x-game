@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"github.com/x-game/backend/internal/domain"
 	"github.com/x-game/backend/internal/engine"
@@ -35,6 +36,12 @@ func InitPostgres() {
 	})
 	if err != nil {
 		log.Fatalf("Failed to connect to database: %v", err)
+	}
+
+	if sqlDB, poolErr := DB.DB(); poolErr == nil {
+		sqlDB.SetMaxOpenConns(25)
+		sqlDB.SetMaxIdleConns(10)
+		sqlDB.SetConnMaxLifetime(30 * time.Minute)
 	}
 
 	// Auto migrate
@@ -106,6 +113,12 @@ func InitPostgres() {
 }
 
 func MigrateModesAndDifficulties(db *gorm.DB) {
+	const migrationKey = "migration.modes_difficulties_v1"
+	var marker domain.SystemSetting
+	if err := db.Where("key = ?", migrationKey).First(&marker).Error; err == nil && marker.Value == "done" {
+		return
+	}
+
 	// Migrate Modes
 	db.Exec("UPDATE gm_user_game_stats SET mode = 'speed' WHERE mode = 'same_pk_speed'")
 	db.Exec("UPDATE gm_user_game_stats SET mode = 'steal' WHERE mode = 'same_pk_steal'")
@@ -126,6 +139,8 @@ func MigrateModesAndDifficulties(db *gorm.DB) {
 	db.Exec("UPDATE gm_user_game_stats SET difficulty = 'temp_master' WHERE difficulty = 'master'")
 	db.Exec("UPDATE gm_user_game_stats SET difficulty = 'master' WHERE difficulty = 'temp_expert'")
 	db.Exec("UPDATE gm_user_game_stats SET difficulty = 'expert' WHERE difficulty = 'temp_master'")
+
+	db.Where(domain.SystemSetting{Key: migrationKey}).Assign(domain.SystemSetting{Value: "done"}).FirstOrCreate(&marker)
 }
 
 func Seed() {

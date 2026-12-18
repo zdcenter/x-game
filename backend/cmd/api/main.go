@@ -4,8 +4,10 @@ package main
 
 import (
 	"log"
+	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/limiter"
 	"github.com/gofiber/fiber/v3/middleware/logger"
 	"github.com/joho/godotenv"
 	"github.com/x-game/backend/internal/handlers/rest"
@@ -63,9 +65,18 @@ func main() {
 	api := app.Group("/api")
 	v1 := api.Group("/v1")
 
-	v1.Post("/register", rest.Register)
-	v1.Post("/login", rest.Login)
-	v1.Post("/guest-login", rest.GuestLogin)
+	authLimiter := limiter.New(limiter.Config{
+		Max:        20,
+		Expiration: 1 * time.Minute,
+	})
+	writeLimiter := limiter.New(limiter.Config{
+		Max:        30,
+		Expiration: 1 * time.Minute,
+	})
+
+	v1.Post("/register", authLimiter, rest.Register)
+	v1.Post("/login", authLimiter, rest.Login)
+	v1.Post("/guest-login", authLimiter, rest.GuestLogin)
 	v1.Put("/auth/password", middleware.Protected(), rest.ChangePassword)
 
 	// Public config and active settings
@@ -150,7 +161,7 @@ func main() {
 	quests.Post("/claim-all", middleware.Protected(), rest.ClaimAllDailyQuests)
 
 	// Feedback & Bug Reporting (public with optional auth)
-	v1.Post("/feedback", middleware.OptionalProtected(), rest.SubmitFeedback)
+	v1.Post("/feedback", writeLimiter, middleware.OptionalProtected(), rest.SubmitFeedback)
 
 	// Notifications routes (Protected)
 	notifications := v1.Group("/notifications")
@@ -163,7 +174,7 @@ func main() {
 	stats := v1.Group("/stats")
 	stats.Use(middleware.Protected())
 	stats.Get("/:game_id", rest.GetStats)
-	stats.Post("/:game_id", rest.SubmitStat)
+	stats.Post("/:game_id", writeLimiter, rest.SubmitStat)
 
 	// Puzzle game routes (Optional auth for guests)
 	sudoku := v1.Group("/sudoku")

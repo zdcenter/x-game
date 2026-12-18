@@ -1,6 +1,12 @@
 export async function onRequest(context) {
   try {
     const { request, env } = context;
+    if (!env || !env.ASSETS || typeof env.ASSETS.fetch !== 'function') {
+      if (typeof context.next === 'function') {
+        return context.next();
+      }
+      return new Response('Not Found', { status: 404 });
+    }
     const url = new URL(request.url);
     const pathname = url.pathname;
 
